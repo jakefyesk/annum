@@ -1,9 +1,10 @@
 // Renders a year of wallpapers into dist/. Never commits anything; the workflow
 // hands dist/ straight to actions/upload-pages-artifact.
 import { renderAsync } from '@resvg/resvg-js'
-import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FLUENT } from '../emoji/source.mjs'
 import { renderSVG, resolveDevice, DEVICES } from '../src/calendar.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -28,12 +29,12 @@ function loadConfig() {
       process.exit(1)
     }
   }
-  try {
-    return JSON.parse(readFileSync(join(ROOT, 'config.json'), 'utf8'))
-  } catch {
-    console.warn('no ANNUM_CONFIG and no local config.json — rendering the example')
-    return JSON.parse(readFileSync(join(ROOT, 'config.example.json'), 'utf8'))
-  }
+  // Only a missing file means the example. A config.json that doesn't parse
+  // stops the build, or it would render a year that isn't yours.
+  const local = join(ROOT, 'config.json')
+  if (existsSync(local)) return JSON.parse(readFileSync(local, 'utf8'))
+  console.warn('no ANNUM_CONFIG and no local config.json — rendering the example')
+  return JSON.parse(readFileSync(join(ROOT, 'config.example.json'), 'utf8'))
 }
 
 const config = loadConfig()
@@ -60,27 +61,28 @@ const known = (ch) => sprites[ch] ?? sprites[bare(ch)] ?? sprites[bare(ch) + '�
 
 const wanted = [...new Set((config.milestones ?? []).map((m) => m.emoji).filter(Boolean))]
 const missing = wanted.filter((ch) => !known(ch))
+// CI logs are public, and an emoji in one is a piece of the calendar.
+const named = (ch, detail = '') => (process.env.CI ? 'a milestone emoji' : `${ch}${detail}`)
 
 if (missing.length) {
   const index = JSON.parse(readFileSync(join(ROOT, 'emoji', 'fluent-index.json'), 'utf8'))
-  const CDN = 'https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main'
   const unresolved = []
 
   await Promise.all(
     missing.map(async (ch) => {
       const path = index[ch] ?? index[bare(ch)] ?? index[bare(ch) + '️']
       if (!path) {
-        unresolved.push(`${ch} is not in Fluent`)
+        unresolved.push(`${named(ch)} is not in Fluent`)
         return
       }
-      const res = await fetch(`${CDN}/${path.split('/').map(encodeURIComponent).join('/')}`)
+      const res = await fetch(`${FLUENT}/${path.split('/').map(encodeURIComponent).join('/')}`)
       if (!res.ok) {
-        unresolved.push(`${ch} — ${path} returned ${res.status}`)
+        unresolved.push(`${named(ch, ` — ${path}`)} returned ${res.status}`)
         return
       }
       sprites[bare(ch)] =
         'data:image/png;base64,' + Buffer.from(await res.arrayBuffer()).toString('base64')
-      console.log(`fetched missing sprite ${ch}`)
+      console.log(`fetched a missing sprite for ${named(ch)}`)
     })
   )
 
@@ -88,6 +90,7 @@ if (missing.length) {
   if (unresolved.length) {
     console.error('\ncould not resolve every milestone emoji:\n')
     for (const u of unresolved) console.error(`  ✗ ${u}`)
+    if (process.env.CI) console.error('\nThis log is public, so it names none. Run the build locally to see which.')
     console.error('\nPick a different emoji, or vendor one into emoji/ by hand.\n')
     process.exit(1)
   }

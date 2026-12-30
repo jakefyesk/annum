@@ -4,10 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>annum</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
+  @font-face { font-family: 'JetBrains Mono'; font-weight: 500; font-display: swap; src: url('./fonts/JetBrainsMono-Medium.ttf'); }
+  @font-face { font-family: 'JetBrains Mono'; font-weight: 700; font-display: swap; src: url('./fonts/JetBrainsMono-Bold.ttf'); }
   :root {
     --bg: #0A0A0A; --fg: #FFFFFF; --dim: #8A8A8A; --line: #262626;
     --accent: #D71921; --panel: #111111;
@@ -101,11 +100,7 @@
           <tbody id="milestones"></tbody>
         </table>
         <div class="row-actions"><button id="addM">+ Milestone</button></div>
-        <p class="note">
-          <strong>Private</strong> keeps the marker and the countdown but omits the words from the
-          image. The wallpaper is served publicly, so any label you leave visible is readable by
-          anyone with the URL.
-        </p>
+        <p class="note">Anyone with the wallpaper's URL can read a label that isn't <strong>private</strong>.</p>
       </div>
     </section>
 
@@ -117,10 +112,7 @@
           <tbody id="ranges"></tbody>
         </table>
         <div class="row-actions"><button id="addR">+ Range</button></div>
-        <p class="note">
-          Ranges never render text — only coloured dots. They still reveal <strong>which weeks
-          you're away</strong> to anyone holding the wallpaper URL.
-        </p>
+        <p class="note">Anyone with the wallpaper's URL can see <strong>which days</strong> are coloured.</p>
       </div>
     </section>
   </div>
@@ -157,22 +149,20 @@
           <button class="primary" id="copy">Copy</button>
           <button id="dl">Download JSON</button>
         </div>
-        <p class="note">
-          Paste into <code>Settings → Secrets → Actions → ANNUM_CONFIG</code>, then run the
-          workflow. This page is static and <strong>sends nothing anywhere</strong> — everything
-          above stays in your browser.
-        </p>
       </div>
     </section>
   </div>
 </main>
 
 <footer>
-  Emoji artwork from <a href="https://github.com/microsoft/fluentui-emoji">Fluent Emoji</a> by Microsoft, MIT.
+  <a href="https://github.com/jakefyesk/annum">Source and setup</a> ·
+  Emoji from <a href="https://github.com/microsoft/fluentui-emoji">Fluent Emoji</a> by Microsoft, <a href="./emoji/LICENSE">MIT</a> ·
+  Type in <a href="https://github.com/JetBrains/JetBrainsMono">JetBrains Mono</a>, <a href="./fonts/OFL.txt">OFL</a>
 </footer>
 
 <script type="module">
 import { renderSVG, DEVICES } from './calendar.mjs'
+import { FLUENT } from './emoji/source.mjs'
 
 const $ = (s) => document.querySelector(s)
 // The local day, as the phone and the Mac pick it; toISOString alone gives UTC's.
@@ -190,7 +180,6 @@ const state = {
 }
 
 const sprites = {}
-const CDN = 'https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main'
 const SKIN = /[\u{1F3FB}-\u{1F3FF}]/gu
 const bare = (ch) => ch.replace(SKIN, '').replace(/\uFE0F/g, '')
 
@@ -212,7 +201,7 @@ async function loadSprite(ch) {
     const idx = await getIndex()
     const path = idx[ch] ?? idx[bare(ch)] ?? idx[bare(ch) + '\uFE0F']
     if (path) {
-      sprites[ch] = `${CDN}/${path.split('/').map(encodeURIComponent).join('/')}`
+      sprites[ch] = `${FLUENT}/${path.split('/').map(encodeURIComponent).join('/')}`
       draw()
     }
   } catch { /* unresolved: renderer falls back to a ring */ }
@@ -220,7 +209,7 @@ async function loadSprite(ch) {
 
 function draw() {
   // The preview renders the exact config it hands you, so the two can't disagree.
-  const json = { _example: false, years: [new Date().getUTCFullYear(), new Date().getUTCFullYear() + 1],
+  const json = { _example: false,
                  layout: { top: state.top.phone, shape: $('#shape').value },
                  // Only when off; on is the renderer's own default.
                  ...($('#quarters').checked ? {} : { quarters: false }),

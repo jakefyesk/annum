@@ -13,7 +13,8 @@ const ALLOWED = [
   /^index\.html$/,
   /^calendar\.mjs$/,
   /^emoji\/[0-9a-f-]+\.(png|svg)$/,
-  /^emoji\/fluent-index\.json$/,
+  /^emoji\/(fluent-index\.json|source\.mjs|LICENSE)$/,
+  /^fonts\/(JetBrainsMono-\w+\.ttf|OFL\.txt)$/,
 ]
 
 function* walk(dir) {

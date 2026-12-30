@@ -5,12 +5,12 @@
 import { writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FLUENT, FLUENT_COMMIT } from '../emoji/source.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const CDN = 'https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main'
 
 const res = await fetch(
-  'https://api.github.com/repos/microsoft/fluentui-emoji/git/trees/main?recursive=1',
+  `https://api.github.com/repos/microsoft/fluentui-emoji/git/trees/${FLUENT_COMMIT}?recursive=1`,
   { headers: process.env.GITHUB_TOKEN ? { authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {} }
 )
 const paths = (await res.json()).tree.map((t) => t.path)
@@ -38,7 +38,7 @@ async function worker() {
   while (queue.length) {
     const folder = queue.pop()
     try {
-      const r = await fetch(`${CDN}/assets/${encodeURIComponent(folder)}/metadata.json`)
+      const r = await fetch(`${FLUENT}/assets/${encodeURIComponent(folder)}/metadata.json`)
       if (r.ok) {
         const meta = await r.json()
         if (meta.glyph) index[meta.glyph] = pngFor.get(folder)
