@@ -69,7 +69,7 @@ You need [Node](https://nodejs.org) 20.9 or later and the
    node scripts/events.mjs deploy
    ```
 
-   The build won't publish your dates without a slug. In about five minutes
+   The build won't publish your dates without a slug. Within ten minutes
    today's image is at
    `https://<user>.github.io/annum/w/<slug>/<today>.png`.
 
@@ -228,7 +228,10 @@ Two things worth knowing before you touch the renderer:
   frees its pixels, and two years of phone wallpapers alone reached 10.7 GB. The
   async one peaks near 1.2 GB.
 
-## Credits
+## Licence and credits
+
+annum's code is under the [MIT licence](LICENSE). The emoji and the font keep
+their own licences, listed below.
 
 The idea comes from [thelifecalendar.com](https://thelifecalendar.com) by
 [@luismbat](https://x.com/luismbat) and
