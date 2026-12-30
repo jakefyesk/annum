@@ -20,8 +20,8 @@ function sandbox(t) {
   return dir
 }
 
-// A gh that answers from `replies`, keyed by the last part of the API path, and
-// records what it's asked to store.
+// A gh that answers from `replies`, keyed by "variables" or "secrets" in the API
+// path, and records what it's asked to store.
 function withGh(t, replies) {
   const dir = sandbox(t)
   mkdirSync(join(dir, 'bin'))
@@ -36,7 +36,10 @@ else if (args[0] === 'api') {
   const reply = ${JSON.stringify(replies)}[args[1].split('/').slice(-2)[0]]
   if (reply.error) { console.error(reply.error); process.exit(1) }
   console.log(reply.value)
-} else fs.appendFileSync(${JSON.stringify(join(dir, 'stored'))}, args.slice(0, 3).join(' ') + ' ' + fs.readFileSync(0, 'utf8') + '\\n')
+} else {
+  if (args[0] === ${JSON.stringify(replies.failing ?? null)}) process.exit(1)
+  fs.appendFileSync(${JSON.stringify(join(dir, 'stored'))}, args.join(' ') + ' ' + fs.readFileSync(0, 'utf8') + '\\n')
+}
 `
   )
   chmodSync(gh, 0o755)
@@ -55,7 +58,7 @@ const base64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64')
 test('an edit keeps what the calendar already has', (t) => {
   const gh = withGh(t, { variables: { value: base64({ milestones: [{ date: '2027-01-02', label: 'Mine' }] }) } })
   assert.equal(gh.run('add', '2027-02-03', 'New').status, 0)
-  const [variable, secret] = gh.stored().trim().split('\n').map((line) => line.split(' ').pop())
+  const [secret, variable] = gh.stored().trim().split('\n').map((line) => line.split(' ').pop())
   assert.equal(variable, secret)
   const labels = JSON.parse(Buffer.from(variable, 'base64')).milestones.map((m) => m.label)
   assert.deepEqual(labels, ['Mine', 'New'])
@@ -64,7 +67,8 @@ test('an edit keeps what the calendar already has', (t) => {
 test('a calendar that was never set starts from the example', (t) => {
   const gh = withGh(t, { variables: NOT_FOUND, secrets: NOT_FOUND })
   assert.equal(gh.run('add', '2027-02-03', 'New').status, 0)
-  assert.match(gh.stored(), /^variable set ANNUM_CONFIG/)
+  assert.match(gh.stored(), /^secret set ANNUM_CONFIG --repo someone\/annum /)
+  assert.match(gh.stored(), /^variable set ANNUM_CONFIG --repo someone\/annum /m)
 })
 
 for (const [why, replies] of Object.entries({
@@ -80,6 +84,28 @@ for (const [why, replies] of Object.entries({
   })
 }
 
+const mine = { variables: { value: base64({ milestones: [{ date: '2027-01-02', label: 'Mine' }] }) } }
+
+for (const args of [
+  ['add', '2027-02-03', 'Clinic', '--privat'],
+  ['add', '2027-2-3', 'New'],
+  ['add', '2027-02-30', 'New'],
+  ['range', '2027-02-03', 'soon'],
+]) {
+  test(`nothing is stored for: ${args.join(' ')}`, (t) => {
+    const gh = withGh(t, mine)
+    assert.notEqual(gh.run(...args).status, 0)
+    assert.equal(gh.stored(), '')
+  })
+}
+
+test('an edit that only reaches the secret can be made again', (t) => {
+  const gh = withGh(t, { ...mine, failing: 'variable' })
+  assert.notEqual(gh.run('rm', 'Mine').status, 0)
+  const built = JSON.parse(Buffer.from(gh.stored().trim().split(' ').pop(), 'base64'))
+  assert.deepEqual(built.milestones, [])
+})
+
 function repo(t) {
   const dir = sandbox(t)
   const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' })
@@ -88,7 +114,7 @@ function repo(t) {
   git('config', 'user.email', 'test')
   const write = (name, value) => writeFileSync(join(dir, name), JSON.stringify(value))
   const guard = () => spawnSync(process.execPath, ['scripts/guard.mjs'], { cwd: dir, encoding: 'utf8' }).status
-  return { git, write, guard }
+  return { dir, git, write, guard }
 }
 
 const personal = { milestones: [{ date: '2027-01-02', label: 'Mine' }] }
@@ -99,12 +125,19 @@ test('the guard passes the example and nothing personal', (t) => {
   assert.equal(guard(), 0)
 })
 
-test('the guard refuses a personal config under any name', (t) => {
-  const { git, write, guard } = repo(t)
-  write('émoji.json', personal)
-  git('add', '.')
-  assert.equal(guard(), 1)
-})
+for (const [what, name, body] of [
+  ['a config under another name', 'émoji.json', JSON.stringify(personal)],
+  ['a filled-in copy of the example', 'mine.json', JSON.stringify({ _example: true, ...personal })],
+  ['a config that does not parse', 'mine.json', JSON.stringify(personal, null, 2).replace(/\n}$/, ',\n}')],
+  ['a packed config', 'notes.txt', `ANNUM_CONFIG=${base64(personal)}`],
+]) {
+  test(`the guard refuses ${what}`, (t) => {
+    const { dir, git, guard } = repo(t)
+    writeFileSync(join(dir, name), body)
+    git('add', name)
+    assert.equal(guard(), 1)
+  })
+}
 
 test('the guard reads what is staged, not the working copy', (t) => {
   const { git, write, guard } = repo(t)

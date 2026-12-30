@@ -41,7 +41,7 @@ for (const abs of walk(DIST)) {
 
   bytes += statSync(abs).size
   if (rel.endsWith('.png')) {
-    pngs++
+    if (inW) pngs++
     continue
   }
 
@@ -55,6 +55,8 @@ for (const abs of walk(DIST)) {
     problems.push(`${rel}: embeds a birthday`)
   }
 }
+
+if (!pngs) problems.push('no wallpapers')
 
 if (problems.length) {
   console.error('\n  annum verify-dist — refusing to publish:\n')

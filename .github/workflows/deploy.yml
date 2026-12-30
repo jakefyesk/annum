@@ -42,7 +42,8 @@ jobs:
       # Neither dependency needs its install script: both ship prebuilt.
       - run: npm ci --ignore-scripts
 
-      # Second line of defence: the pre-commit hook can be bypassed, this cannot.
+      # The pre-commit hook can be bypassed, this cannot. The commit is public by
+      # now, so all it can do is hold back the site and say what to clean up.
       - name: Guard against personal data in the repo
         run: npm run guard
 
@@ -53,9 +54,9 @@ jobs:
           # would land in this repo's public logs in clear base64.
           #
           # scripts/events.mjs writes the secret and the variable together: the
-          # secret is what CI consumes, the variable is the readable mirror that
-          # makes the config editable in conversation, since secrets are
-          # write-only. Always edit through that script so the two can't drift.
+          # secret is what CI consumes, the variable is the readable mirror, since
+          # secrets are write-only. Always edit through that script so the two
+          # can't drift.
           ANNUM_CONFIG: ${{ secrets.ANNUM_CONFIG }}
           ANNUM_SLUG: ${{ secrets.ANNUM_SLUG }}
         run: npm run build

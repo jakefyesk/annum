@@ -58,7 +58,7 @@ You need [Node](https://nodejs.org) 20.9 or later and the
    save it somewhere, since GitHub won't show it to you again, and paste it into:
 
    ```bash
-   gh secret set ANNUM_SLUG
+   gh secret set ANNUM_SLUG --repo <user>/annum
    ```
 
 4. **Add your dates.** Put them in [the page](https://jakefyesk.github.io/annum/),
@@ -69,7 +69,8 @@ You need [Node](https://nodejs.org) 20.9 or later and the
    node scripts/events.mjs deploy
    ```
 
-   In about five minutes today's image is at
+   The build won't publish your dates without a slug. In about five minutes
+   today's image is at
    `https://<user>.github.io/annum/w/<slug>/<today>.png`.
 
 5. **Set up the phone.** In Shortcuts, make an Automation for Time of Day,
@@ -88,9 +89,9 @@ You need [Node](https://nodejs.org) 20.9 or later and the
    sh mac/annum.sh install
    ```
 
-   It gives each screen the image of its shape, and puts the right one back
-   within a minute when you plug in a display, deploy a change or wake the Mac
-   after midnight. macOS shows a *Background Items Added* notice and asks for no
+   It gives an ultrawide screen its own image and every other screen the
+   MacBook's, and puts the right one back within a minute when you plug in a
+   display, deploy a change or wake the Mac after midnight. macOS shows a *Background Items Added* notice and asks for no
    permissions. It only changes the Space in front, so other Spaces catch up when
    you switch to them. The log is `~/Library/Logs/annum.log`, and
    `sh mac/annum.sh uninstall` removes everything.
@@ -107,8 +108,9 @@ node scripts/events.mjs deploy
 ```
 
 Each edit reads the config from GitHub, changes it, writes it back and leaves a
-copy in `config.json`, which git ignores. `pull` and `push` move it between the
-two by hand. If GitHub can't be read, nothing is written.
+copy in `config.json`, which git ignores. If GitHub can't be read, nothing is
+written. To change anything else, `pull`, edit `config.json`, then `push`. Push
+before you use `add` or `rm` again, since they start from what GitHub has.
 
 ## Config
 
@@ -135,24 +137,25 @@ two by hand. If GitHub can't be read, nothing is written.
 | Key | What it does |
 |---|---|
 | `milestones` | Dates that get an emoji in the grid and a line in the list |
-| `ranges` | Runs of days in a colour |
+| `ranges` | Runs of days in a colour, today included |
 | `years` | Years to render. Leave it out for this year and next, counted from the build |
-| `redactLabels` | `true` draws no label on any milestone, as `private` does for one |
+| `private`, `publicLabel` | Drops a milestone's label from the image, and draws another in its place if you give one |
+| `redactLabels` | `true` treats every milestone as private |
 | `quarters` | `false` leaves out the four bars |
-| `layout.top` | Where the block starts, in pixels. 1180 clears the widgets on an iPhone 14 Pro Max |
+| `layout.top` | Where the block starts, in pixels. 1180 clears the clock and widgets on an iPhone 14 Pro Max, the size the phone image is drawn for |
 | `layout.shape` | `circle` or `square` dots |
 | `layout.markerScale` | Emoji size against the space between dots |
 | `footer.showYear` | `false` leaves out the days left in the year |
 | `footer.maxMilestones` | The longest the list gets. The oldest past dates go first |
 | `desktop`, `ultrawide` | `layout` and `footer` for that screen, or `false` to skip it |
 
-[docs/layout.md](docs/layout.md) has the rest, down to why the MacBook's grid
-sits slightly above the middle.
+[docs/layout.md](docs/layout.md) covers how it's all placed, down to why the
+MacBook's grid sits slightly above the middle.
 
 Any of the 1,594 emoji in Fluent Emoji works. The build fetches one that isn't in
-`emoji/`, and `node scripts/add-emoji.mjs 🗽` keeps a copy so it doesn't have to.
-An emoji that Fluent doesn't have fails the build, so a blank marker never gets
-published.
+`emoji/`, and `node scripts/add-emoji.mjs 🎸` keeps a copy so it doesn't have to.
+Committing that copy shows people one emoji from your calendar. An emoji that
+Fluent doesn't have fails the build, so a blank marker never gets published.
 
 ## Privacy
 
@@ -184,12 +187,12 @@ anyone signed in can download it from a public repo, slug and all. The workflow
 deletes it as soon as the deploy ends, which leaves it up for about a minute
 instead of a day.
 
-These checks keep a calendar out of the repo and the site:
+These checks look for a calendar where it shouldn't be:
 
 | Check | Runs | Catches |
 |---|---|---|
 | `scripts/guard.mjs` | before each commit, once you turn on the hook | personal data staged for commit |
-| `scripts/guard.mjs` | in Actions, before the build | the same, if you skipped the hook |
+| `scripts/guard.mjs` | in Actions, before the build | the same, if you skipped the hook. The commit is public by then, so it holds back the site and you have to clean up |
 | `scripts/verify-dist.mjs` | in Actions, before the deploy | anything in the site that shouldn't be |
 
 The page where you try it out keeps your dates in the browser. It asks jsDelivr

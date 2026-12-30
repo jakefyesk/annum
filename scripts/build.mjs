@@ -97,8 +97,23 @@ if (missing.length) {
 }
 
 // An unguessable path segment keeps the wallpapers off the guessable Pages URL.
-// Empty slug = published at /w/ directly.
-const SLUG = (process.env.ANNUM_SLUG ?? config.slug ?? '').replace(/[^a-zA-Z0-9_-]/g, '')
+// Without one they're published at /w/, which is fine for the example and
+// nothing else, so a real config stops here. So does a slug without a config:
+// one of the two secrets has gone, and the example would replace a real year.
+// The slug is used as it is or not at all. The log masks only the exact secret,
+// so a tidied-up copy would be printed in full.
+const SLUG = process.env.ANNUM_SLUG ?? ''
+const refuse = (why) => {
+  console.error(`${why}\nSee README → Set up your own.`)
+  process.exit(1)
+}
+if (/[^a-zA-Z0-9_-]/.test(SLUG)) refuse('ANNUM_SLUG may only hold letters, digits, - and _.')
+if (process.env.ANNUM_CONFIG && !SLUG) {
+  refuse('ANNUM_CONFIG is set and ANNUM_SLUG is not, which would put your dates at an address anyone could guess.')
+}
+if (SLUG && !process.env.ANNUM_CONFIG && !existsSync(join(ROOT, 'config.json'))) {
+  refuse('ANNUM_SLUG is set and ANNUM_CONFIG is not, so there is only the example to publish there.')
+}
 
 const years = config.years ?? [new Date().getUTCFullYear(), new Date().getUTCFullYear() + 1]
 

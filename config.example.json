@@ -1,7 +1,6 @@
 {
   "_example": true,
   "_readme": "Made-up dates. Save a copy as config.json, fill in your own, then run: node scripts/events.mjs push. Never commit a filled-in version.",
-  "slug": "",
   "redactLabels": false,
   "layout": {
     "top": 1180,

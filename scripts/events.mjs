@@ -1,10 +1,10 @@
-// Read/write the ANNUM_CONFIG variable so events can be edited in conversation
-// without anyone hand-rolling base64.
+// Edits the dates in the ANNUM_CONFIG variable and secret, so nobody has to
+// hand-roll base64.
 //
 //   node scripts/events.mjs list
-//   node scripts/events.mjs add 2026-11-01 "NYC Marathon" 🗽 [--private]
-//   node scripts/events.mjs rm "NYC Marathon"
-//   node scripts/events.mjs range 2026-12-20 2026-12-31 [#3D7EFF]
+//   node scripts/events.mjs add 2027-10-31 "Halloween" 🎃 [--private]
+//   node scripts/events.mjs rm "Halloween"
+//   node scripts/events.mjs range 2027-12-20 2027-12-31 [#3D7EFF]
 //   node scripts/events.mjs pull          # variable -> local config.json
 //   node scripts/events.mjs push          # local config.json -> variable
 //   node scripts/events.mjs deploy        # trigger the workflow
@@ -72,11 +72,16 @@ function write(config) {
   delete config._example
   delete config._readme
   const b64 = Buffer.from(JSON.stringify(config)).toString('base64')
-  // gh reads the value from stdin when --body is omitted, which keeps it off
-  // the process list and out of shell history.
-  gh(['variable', 'set', VAR], b64)
-  gh(['secret', 'set', VAR], b64)
+  // The local copy first, so `push` can finish the job if GitHub drops out. Then
+  // the secret, which is what gets built: if the variable fails after it, the
+  // next edit starts from the old variable and can simply be made again.
   writeFileSync(LOCAL, JSON.stringify(config, null, 2) + '\n')
+  // gh reads the value from stdin when --body is omitted, which keeps it off
+  // the process list and out of shell history. --repo, because in a fork with an
+  // upstream remote these two don't follow `gh repo set-default`.
+  const target = ['--repo', repo()]
+  gh(['secret', 'set', VAR, ...target], b64)
+  gh(['variable', 'set', VAR, ...target], b64)
 }
 
 const fmt = (config) => {
@@ -104,6 +109,19 @@ const [cmd, ...rest] = process.argv.slice(2)
 const flags = rest.filter((a) => a.startsWith('--'))
 const args = rest.filter((a) => !a.startsWith('--'))
 
+// A misspelt --private would publish the label it was meant to hide.
+const unknown = flags.filter((f) => f !== '--private')
+if (unknown.length) die(`unknown option ${unknown.join(' ')}, so nothing was changed.`)
+
+// The renderer counts days from these, so 2027-7-4 or 2027-02-30 would draw NaN.
+const isDate = (s) => {
+  const t = Date.parse(`${s}T00:00:00Z`)
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s
+}
+const checkDates = (...dates) => {
+  for (const s of dates) if (!isDate(s)) die(`${s} isn't a date written YYYY-MM-DD, so nothing was changed.`)
+}
+
 switch (cmd) {
   case 'list': {
     console.log(fmt(read()))
@@ -116,6 +134,7 @@ switch (cmd) {
       console.error('usage: events.mjs add <YYYY-MM-DD> <label> [emoji] [--private]')
       process.exit(1)
     }
+    checkDates(date)
     const config = read()
     config.milestones ??= []
     const entry = { date, label, ...(emoji ? { emoji } : {}) }
@@ -155,6 +174,7 @@ switch (cmd) {
       console.error('usage: events.mjs range <start> <end> [#RRGGBB]')
       process.exit(1)
     }
+    checkDates(start, end)
     const config = read()
     config.ranges ??= []
     config.ranges.push({ start, end, color: color ?? '#3D7EFF' })
@@ -178,7 +198,7 @@ switch (cmd) {
   }
 
   case 'deploy': {
-    gh(['workflow', 'run', 'deploy.yml'])
+    gh(['workflow', 'run', 'deploy.yml', '--repo', repo()])
     console.log('workflow triggered')
     break
   }

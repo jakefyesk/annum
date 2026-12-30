@@ -44,18 +44,27 @@ for (const file of files) {
     if (hit) problems.push(`${file}: looks like a ${what} — "${hit[0].slice(0, 24)}…"`)
   }
 
-  // Only the example file may carry a milestones/ranges block, and it must
-  // declare itself an example.
+  // Only config.example.json may carry a milestones/ranges block, and it must
+  // declare itself an example. Anything else is a real calendar, whatever it's
+  // called and whether or not it parses.
   if (file.endsWith('.json')) {
     let parsed
     try {
       parsed = JSON.parse(body)
     } catch {
+      if (/"(milestones|ranges|birthday)"\s*:/.test(body)) problems.push(`${file}: looks like a config that doesn't parse`)
       continue
     }
     const hasPersonal = parsed && (parsed.milestones || parsed.ranges || parsed.birthday)
-    if (hasPersonal && parsed._example !== true) {
-      problems.push(`${file}: contains milestones/ranges but is not marked "_example": true`)
+    if (hasPersonal && !(file === 'config.example.json' && parsed._example === true)) {
+      problems.push(`${file}: contains milestones/ranges, which only config.example.json may`)
+    }
+  }
+
+  // The same thing as the page and events.mjs pack it.
+  for (const [blob] of body.matchAll(/[A-Za-z0-9+/]{60,}={0,2}/g)) {
+    if (/"(milestones|ranges|birthday)"\s*:/.test(Buffer.from(blob, 'base64').toString('utf8'))) {
+      problems.push(`${file}: holds a base64 ANNUM_CONFIG`)
     }
   }
 }
