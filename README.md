@@ -91,10 +91,11 @@ You need [Node](https://nodejs.org) 20.9 or later and the
 
    It gives an ultrawide screen its own image and every other screen the
    MacBook's, and puts the right one back within a minute when you plug in a
-   display, deploy a change or wake the Mac after midnight. macOS shows a *Background Items Added* notice and asks for no
-   permissions. It only changes the Space in front, so other Spaces catch up when
-   you switch to them. The log is `~/Library/Logs/annum.log`, and
-   `sh mac/annum.sh uninstall` removes everything.
+   display, deploy a change or wake the Mac after midnight. macOS shows a
+   *Background Items Added* notice and asks for no permissions. It only changes
+   the Space in front, so other Spaces catch up when you switch to them. The log
+   is `~/Library/Logs/annum.log`, and `sh mac/annum.sh uninstall` removes
+   everything.
 
 ## Editing dates
 
@@ -137,7 +138,7 @@ before you use `add` or `rm` again, since they start from what GitHub has.
 | Key | What it does |
 |---|---|
 | `milestones` | Dates that get an emoji in the grid and a line in the list |
-| `ranges` | Runs of days in a colour, today included |
+| `ranges` | Runs of days in a colour. While one is under way it covers today's red dot too |
 | `years` | Years to render. Leave it out for this year and next, counted from the build |
 | `private`, `publicLabel` | Drops a milestone's label from the image, and draws another in its place if you give one |
 | `redactLabels` | `true` treats every milestone as private |
@@ -175,8 +176,9 @@ The config goes in two places:
 | `ANNUM_SLUG` | secret | Keeps the wallpapers off a guessable URL |
 | `ANNUM_CONFIG` | secret and variable | The build reads the secret. The variable is a copy you can read back |
 
-Neither store is enough alone. Actions prints each step's variables into a log
-that anyone can read, and masks only secrets. That put a calendar in a public log
+Only people with access to the repo can read the variable. Still, neither store is
+enough alone. Actions prints each step's variables into a log that anyone can
+read, and masks only secrets. That put a calendar in a public log
 here once, and the run had to be deleted. But a secret can't be read back, so
 without the variable `list` would have nothing to show. `scripts/events.mjs`
 writes both together, so edit through it. The base64 is only packaging. It isn't
@@ -191,7 +193,7 @@ These checks look for a calendar where it shouldn't be:
 
 | Check | Runs | Catches |
 |---|---|---|
-| `scripts/guard.mjs` | before each commit, once you turn on the hook | personal data staged for commit |
+| `scripts/guard.mjs` | before each commit, once you turn on the hook | a config, a key, an email address or a wallpaper's address |
 | `scripts/guard.mjs` | in Actions, before the build | the same, if you skipped the hook. The commit is public by then, so it holds back the site and you have to clean up |
 | `scripts/verify-dist.mjs` | in Actions, before the deploy | anything in the site that shouldn't be |
 

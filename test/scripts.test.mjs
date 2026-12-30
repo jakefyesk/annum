@@ -24,6 +24,7 @@ function sandbox(t) {
 // path, and records what it's asked to store.
 function withGh(t, replies) {
   const dir = sandbox(t)
+  const local = join(dir, 'config.json')
   mkdirSync(join(dir, 'bin'))
   const gh = join(dir, 'bin', 'gh')
   writeFileSync(
@@ -49,9 +50,10 @@ else if (args[0] === 'api') {
       env: { ...process.env, PATH: join(dir, 'bin') + delimiter + process.env.PATH },
     })
   const stored = () => (existsSync(join(dir, 'stored')) ? readFileSync(join(dir, 'stored'), 'utf8') : '')
-  return { run, stored }
+  return { run, stored, local }
 }
 
+const personal = { milestones: [{ date: '2027-01-02', label: 'Mine' }] }
 const NOT_FOUND = { error: 'gh: Not Found (HTTP 404)' }
 const base64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64')
 
@@ -88,6 +90,9 @@ const mine = { variables: { value: base64({ milestones: [{ date: '2027-01-02', l
 
 for (const args of [
   ['add', '2027-02-03', 'Clinic', '--privat'],
+  ['add', '2027-02-03', 'Clinic', '🎃', '—private'],
+  ['add', '2027-02-03', 'Clinic', '🎃', 'private'],
+  ['rm'],
   ['add', '2027-2-3', 'New'],
   ['add', '2027-02-30', 'New'],
   ['range', '2027-02-03', 'soon'],
@@ -98,6 +103,24 @@ for (const args of [
     assert.equal(gh.stored(), '')
   })
 }
+
+test('a config.json that was never pushed is left alone', (t) => {
+  const gh = withGh(t, { variables: NOT_FOUND, secrets: NOT_FOUND })
+  writeFileSync(gh.local, JSON.stringify(personal))
+  for (const args of [['pull'], ['add', '2027-02-03', 'New']]) {
+    assert.notEqual(gh.run(...args).status, 0)
+    assert.deepEqual(JSON.parse(readFileSync(gh.local, 'utf8')), personal)
+  }
+  assert.equal(gh.run('push').status, 0)
+  assert.equal(gh.stored().trim().split('\n').length, 2)
+})
+
+test('push refuses a date the renderer would misread', (t) => {
+  const gh = withGh(t, mine)
+  writeFileSync(gh.local, JSON.stringify({ milestones: [{ date: '2027-7-4', label: 'Mine' }] }))
+  assert.notEqual(gh.run('push').status, 0)
+  assert.equal(gh.stored(), '')
+})
 
 test('an edit that only reaches the secret can be made again', (t) => {
   const gh = withGh(t, { ...mine, failing: 'variable' })
@@ -117,8 +140,6 @@ function repo(t) {
   return { dir, git, write, guard }
 }
 
-const personal = { milestones: [{ date: '2027-01-02', label: 'Mine' }] }
-
 test('the guard passes the example and nothing personal', (t) => {
   const { git, guard } = repo(t)
   git('add', 'config.example.json', 'scripts')
@@ -130,6 +151,8 @@ for (const [what, name, body] of [
   ['a filled-in copy of the example', 'mine.json', JSON.stringify({ _example: true, ...personal })],
   ['a config that does not parse', 'mine.json', JSON.stringify(personal, null, 2).replace(/\n}$/, ',\n}')],
   ['a packed config', 'notes.txt', `ANNUM_CONFIG=${base64(personal)}`],
+  ['a backup of the config', 'config.json.bak', JSON.stringify(personal)],
+  ['a wallpaper address', 'notes.md', `https://someone.github.io/annum/w/${'0a'.repeat(16)}/2027-01-02.png`],
 ]) {
   test(`the guard refuses ${what}`, (t) => {
     const { dir, git, guard } = repo(t)

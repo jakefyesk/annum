@@ -12,7 +12,7 @@
 // The variable is not masked in Actions logs, so nothing here ever prints it
 // base64-encoded or echoes it into a command line — writes go via stdin.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -51,6 +51,9 @@ function read() {
       die(`the ${VAR} secret is set but its readable copy, the variable, is missing.\n` +
         'Restore config.json from your own copy, then run: node scripts/events.mjs push')
     }
+    if (existsSync(LOCAL)) {
+      die(`no ${VAR} set yet, but there's a config.json here. To store it, run: node scripts/events.mjs push`)
+    }
     console.error(`no ${VAR} set yet — starting from the example`)
     return JSON.parse(readFileSync(join(ROOT, 'config.example.json'), 'utf8'))
   }
@@ -58,6 +61,18 @@ function read() {
     return JSON.parse(Buffer.from(raw, 'base64').toString('utf8'))
   } catch {
     return die(`the ${VAR} variable isn't base64-encoded JSON, so nothing was changed.`)
+  }
+}
+
+// The renderer counts days from these. 2027-7-4 would draw NaN, and 2027-02-30
+// would land in March.
+function checkDates({ milestones = [], ranges = [] }) {
+  const dates = [...milestones.map((m) => m.date), ...ranges.flatMap((r) => [r.start, r.end])]
+  for (const s of dates.filter((d) => d != null)) {
+    const t = Date.parse(`${s}T00:00:00Z`)
+    if (Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== s) {
+      die(`${s} isn't a date written YYYY-MM-DD, so nothing was changed.`)
+    }
   }
 }
 
@@ -69,6 +84,7 @@ function read() {
 // Splitting them is the price of a public repo; writing both here is what keeps
 // them honest.
 function write(config) {
+  checkDates(config)
   delete config._example
   delete config._readme
   const b64 = Buffer.from(JSON.stringify(config)).toString('base64')
@@ -106,21 +122,18 @@ const fmt = (config) => {
 }
 
 const [cmd, ...rest] = process.argv.slice(2)
-const flags = rest.filter((a) => a.startsWith('--'))
-const args = rest.filter((a) => !a.startsWith('--'))
+// Notes and chat apps turn -- into a dash, so those count too.
+const isFlag = (a) => /^[-–—]/.test(a)
+const flags = rest.filter(isFlag)
+const args = rest.filter((a) => !isFlag(a))
 
-// A misspelt --private would publish the label it was meant to hide.
-const unknown = flags.filter((f) => f !== '--private')
-if (unknown.length) die(`unknown option ${unknown.join(' ')}, so nothing was changed.`)
-
-// The renderer counts days from these, so 2027-7-4 or 2027-02-30 would draw NaN.
-const isDate = (s) => {
-  const t = Date.parse(`${s}T00:00:00Z`)
-  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s
-}
-const checkDates = (...dates) => {
-  for (const s of dates) if (!isDate(s)) die(`${s} isn't a date written YYYY-MM-DD, so nothing was changed.`)
-}
+// A misspelt --private would publish the label it was meant to hide, so
+// anything that isn't understood stops here, a stray word included.
+const unknown = [
+  ...flags.filter((f) => f !== '--private' || cmd !== 'add'),
+  ...args.slice({ add: 3, rm: 1, range: 3 }[cmd] ?? 0),
+]
+if (unknown.length) die(`didn't understand ${unknown.join(' ')}, so nothing was changed.`)
 
 switch (cmd) {
   case 'list': {
@@ -134,7 +147,6 @@ switch (cmd) {
       console.error('usage: events.mjs add <YYYY-MM-DD> <label> [emoji] [--private]')
       process.exit(1)
     }
-    checkDates(date)
     const config = read()
     config.milestones ??= []
     const entry = { date, label, ...(emoji ? { emoji } : {}) }
@@ -153,6 +165,11 @@ switch (cmd) {
 
   case 'rm': {
     const [needle] = args
+    // A milestone may have no label, and an empty needle would match them all.
+    if (!needle) {
+      console.error('usage: events.mjs rm <label or date>')
+      process.exit(1)
+    }
     const config = read()
     const before = (config.milestones ?? []).length
     config.milestones = (config.milestones ?? []).filter(
@@ -174,7 +191,6 @@ switch (cmd) {
       console.error('usage: events.mjs range <start> <end> [#RRGGBB]')
       process.exit(1)
     }
-    checkDates(start, end)
     const config = read()
     config.ranges ??= []
     config.ranges.push({ start, end, color: color ?? '#3D7EFF' })

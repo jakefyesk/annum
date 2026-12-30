@@ -3,7 +3,8 @@
 import { execFileSync } from 'node:child_process'
 
 const DENY_PATHS = [
-  /^config\.json$/,
+  // Copies too, such as config.json.bak.
+  /(^|\/)config\.json/,
   /^\.env(\..*)?$/,
   /\.local\.json$/,
   /^dist\//,
@@ -15,6 +16,7 @@ const SECRET_PATTERNS = [
   [/\bAKIA[0-9A-Z]{16}\b/, 'AWS access key'],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'private key'],
   [/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/, 'email address'],
+  [/\/annum\/w\/[A-Za-z0-9_-]{8,}/, 'wallpaper address'],
 ]
 
 const TEXT = /\.(mjs|js|ts|json|md|html|css|ya?ml|txt|sh)$/
