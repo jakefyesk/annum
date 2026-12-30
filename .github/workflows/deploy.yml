@@ -7,27 +7,40 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Every job starts from read-only and asks for what it needs. The build runs
+# npm packages, so it gets nothing that can change the site or the repo.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
+# Actions are pinned to commits, since a tag can be moved to other code.
+# Dependabot updates the commit and the version beside it.
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact_id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      # Fails here, before the long render, if Pages isn't turned on.
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
 
-      - run: npm ci
+      # Neither dependency needs its install script: both ship prebuilt.
+      - run: npm ci --ignore-scripts
 
       # Second line of defence: the pre-commit hook can be bypassed, this cannot.
       - name: Guard against personal data in the repo
@@ -50,17 +63,37 @@ jobs:
       - name: Check nothing personal leaked into the payload
         run: node scripts/verify-dist.mjs
 
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - id: upload
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # The artifact is the whole site as a tar, so it names the slug. On a public
+  # repo anyone signed in to GitHub can download it, and it would otherwise last
+  # a day. Once Pages has its copy, nothing needs it. To retry a failed deploy,
+  # re-run all jobs rather than the failed one.
+  cleanup:
+    needs: [build, deploy]
+    if: always() && needs.build.outputs.artifact_id
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete the uploaded artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID"
