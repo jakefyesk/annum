@@ -7,11 +7,11 @@
 //   node scripts/events.mjs range 2026-12-20 2026-12-31 [#3D7EFF]
 //   node scripts/events.mjs pull          # variable -> local config.json
 //   node scripts/events.mjs push          # local config.json -> variable
-//   node scripts/events.mjs deploy        # push, then trigger the workflow
+//   node scripts/events.mjs deploy        # trigger the workflow
 //
 // The variable is not masked in Actions logs, so nothing here ever prints it
 // base64-encoded or echoes it into a command line — writes go via stdin.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,13 +25,39 @@ const gh = (args, input) =>
 
 const repo = () => gh(['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner']).trim()
 
+const die = (message) => {
+  console.error(message)
+  process.exit(1)
+}
+
+// One field of an API response, or null if GitHub says there's no such thing.
+// Any other failure (offline, signed out, rate limited) stops the script.
+function lookup(path, field) {
+  const res = spawnSync('gh', ['api', path, '--jq', field], { encoding: 'utf8' })
+  if (res.error) throw res.error
+  if (res.status === 0) return res.stdout.trim()
+  if (/\(HTTP 404\)/.test(res.stderr)) return null
+  return die(`couldn't read ${path}, so nothing was changed.\n${res.stderr.trim()}`)
+}
+
+// Every edit writes back what this returns, so it returns the example only when
+// neither store has ever been set. Taking a failed read for an empty calendar
+// would let the next edit replace the real one with the example.
 function read() {
-  try {
-    const raw = gh(['api', `repos/${repo()}/actions/variables/${VAR}`, '--jq', '.value']).trim()
-    return JSON.parse(Buffer.from(raw, 'base64').toString('utf8'))
-  } catch {
+  const actions = `repos/${repo()}/actions`
+  const raw = lookup(`${actions}/variables/${VAR}`, '.value')
+  if (raw === null) {
+    if (lookup(`${actions}/secrets/${VAR}`, '.name') !== null) {
+      die(`the ${VAR} secret is set but its readable copy, the variable, is missing.\n` +
+        'Restore config.json from your own copy, then run: node scripts/events.mjs push')
+    }
     console.error(`no ${VAR} set yet — starting from the example`)
     return JSON.parse(readFileSync(join(ROOT, 'config.example.json'), 'utf8'))
+  }
+  try {
+    return JSON.parse(Buffer.from(raw, 'base64').toString('utf8'))
+  } catch {
+    return die(`the ${VAR} variable isn't base64-encoded JSON, so nothing was changed.`)
   }
 }
 
