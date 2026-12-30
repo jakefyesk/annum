@@ -2,7 +2,7 @@ node_modules/
 dist/
 
 # Personal config never enters the repo — it lives in the ANNUM_CONFIG secret.
-config.json
+config.json*
 *.local.json
 .env
 .env.*

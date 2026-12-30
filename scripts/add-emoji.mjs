@@ -3,9 +3,9 @@
 import { writeFileSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FLUENT } from '../emoji/source.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const CDN = 'https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main'
 const index = JSON.parse(readFileSync(join(ROOT, 'emoji', 'fluent-index.json'), 'utf8'))
 
 // Skin-tone modifiers and variation selectors aren't part of the sprite name.
@@ -30,7 +30,7 @@ for (const raw of chars) {
     failed++
     continue
   }
-  const res = await fetch(`${CDN}/${path.split('/').map(encodeURIComponent).join('/')}`)
+  const res = await fetch(`${FLUENT}/${path.split('/').map(encodeURIComponent).join('/')}`)
   if (!res.ok) {
     console.error(`  ✗ ${raw} — ${path} returned ${res.status}`)
     failed++

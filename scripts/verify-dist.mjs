@@ -13,7 +13,8 @@ const ALLOWED = [
   /^index\.html$/,
   /^calendar\.mjs$/,
   /^emoji\/[0-9a-f-]+\.(png|svg)$/,
-  /^emoji\/fluent-index\.json$/,
+  /^emoji\/(fluent-index\.json|source\.mjs|LICENSE)$/,
+  /^fonts\/(JetBrainsMono-\w+\.ttf|OFL\.txt)$/,
 ]
 
 function* walk(dir) {
@@ -40,7 +41,7 @@ for (const abs of walk(DIST)) {
 
   bytes += statSync(abs).size
   if (rel.endsWith('.png')) {
-    pngs++
+    if (inW) pngs++
     continue
   }
 
@@ -54,6 +55,8 @@ for (const abs of walk(DIST)) {
     problems.push(`${rel}: embeds a birthday`)
   }
 }
+
+if (!pngs) problems.push('no wallpapers')
 
 if (problems.length) {
   console.error('\n  annum verify-dist — refusing to publish:\n')

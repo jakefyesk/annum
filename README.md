@@ -2,165 +2,121 @@
 
 A year, one dot at a time.
 
-A lock screen wallpaper — with matching desktops for a MacBook Pro 14″ and an
-ultrawide monitor — that renders the current year as a horizontal dot grid:
-seven rows tall, read left to right, so it scans like a progress bar rather than
-a calendar. Significant dates become emoji markers and date ranges tint their
-dots. Under the grid, a bar for each quarter breaks the year into four, and the
-one you're in counts down its own days, except Q4, whose days left are the
-year's, counted below. Then come the days left in the year, and a countdown to
-whatever comes next.
+![The year as a grid of dots with emoji on the big days, a bar for each quarter, the days left, and a countdown to each date](docs/annum.png)
 
-Everything runs on GitHub: Actions renders the images, Pages serves them, an iOS
-Shortcut sets one as your phone's wallpaper each morning, and a LaunchAgent does
-the same on the Mac. No server, no cron, no third-party account.
+annum is a lock screen wallpaper that draws the year as a progress bar. The grid
+is seven dots tall and reads left to right. Days gone are white, today is red,
+and the rest are grey. Dates you care about become emoji, trips tint their dots,
+and the list underneath counts down to each one.
 
----
+There's a matching desktop for a MacBook Pro 14″ and one for an ultrawide.
+
+![The same day on an iPhone, a MacBook Pro and an ultrawide monitor](docs/screens.png)
+
+[Try it in the browser](https://jakefyesk.github.io/annum/) with your own dates.
+
+GitHub does all the work. Actions renders the images and Pages serves them. An
+iOS Shortcut sets today's as your wallpaper each morning, and a LaunchAgent does
+the same on a Mac. There's no server to run and nothing to sign up for besides
+GitHub.
 
 ## How it works
 
-Every day of the year is rendered ahead of time. Your phone resolves today's date
-locally and fetches that file, and so does your Mac:
+Every day of the year is rendered ahead of time. Your phone works out today's
+date and fetches that file, and so does your Mac:
 
 ```
-https://<user>.github.io/annum/w/<slug>/2026-09-22.png             iPhone, 1290×2796
-https://<user>.github.io/annum/w/<slug>/desktop/2026-09-22.png     MacBook Pro 14″, 3024×1964
-https://<user>.github.io/annum/w/<slug>/ultrawide/2026-09-22.png   32:10 ultrawide, 3840×1200
+https://<user>.github.io/annum/w/<slug>/2027-05-06.png             iPhone, 1290×2796
+https://<user>.github.io/annum/w/<slug>/desktop/2027-05-06.png     MacBook Pro 14″, 3024×1964
+https://<user>.github.io/annum/w/<slug>/ultrawide/2027-05-06.png   32:10 ultrawide, 3840×1200
 ```
 
-This is why there is no scheduled workflow. Nothing needs to keep a "current"
-image up to date, so there is no cron to drift, no job to be dropped under load,
-and no 60-day inactivity timer to work around. It also means the date is always
-correct — the phone knows its own timezone, including DST and travel, which a
-server rendering on a fixed schedule does not.
+So there's no scheduled workflow to drift, get dropped under load or switch
+itself off after 60 days without a commit. The date is right wherever you are,
+because the phone knows its own timezone and a server doesn't.
 
-Two years are rendered at a time (~45 MB for all three screens, against a 1 GB
-Pages limit), so the year rollover needs no attention either.
+Each build renders this year and next, about 35 MB for all three screens. One
+deploy a year keeps it going.
 
-## Privacy
+## Set up your own
 
-Worth being precise about, because the obvious framing is wrong. **Almost
-everything in the config is already visible in the wallpaper** — dates, emoji,
-visible labels, which weeks are tinted. The PNG is served unauthenticated. The
-only things the config holds that the image doesn't are the true labels of
-`private: true` milestones and range labels, which are never drawn.
+You need [Node](https://nodejs.org) 20.9 or later and the
+[GitHub CLI](https://cli.github.com), signed in.
 
-So the thing worth protecting isn't the *content*, it's **discoverability**:
+1. **Fork this repo**, then in your fork turn on workflows in the *Actions* tab
+   and set *Settings → Pages → Source* to *GitHub Actions*.
 
-- A committed `config.json` lands in public, listed, search-indexed git history,
-  permanently, and can't be retracted.
-- The wallpaper lives at an unlisted URL that nobody can guess.
+2. **Clone your fork** and run this inside it. The second line turns on the hook
+   that stops you committing your calendar.
 
-The slug is doing the real work. Which is why the two settings are stored
-differently:
+   ```bash
+   gh repo set-default <user>/annum
+   git config core.hooksPath .githooks
+   ```
 
-| | Store | Why |
-|---|---|---|
-| `ANNUM_SLUG` | secret | The only thing keeping wallpapers off a guessable URL |
-| `ANNUM_CONFIG` | secret **and** variable | The secret is what CI reads; the variable is the readable mirror |
+3. **Choose an address nobody can guess.** Make one with `openssl rand -hex 16`,
+   save it somewhere, since GitHub won't show it to you again, and paste it into:
 
-The config is deliberately in both stores, because neither alone works on a
-public repo:
+   ```bash
+   gh secret set ANNUM_SLUG --repo <user>/annum
+   ```
 
-- **The runner prints every step's `env:` block into the log**, and only secrets
-  are masked there. A variable would publish your calendar in clear base64 on
-  every single build. This is not hypothetical — it happened once here, and the
-  run had to be deleted.
-- **Secrets are write-only.** There is no way to read one back, so a secret
-  alone makes "what's on the calendar right now?" unanswerable, and
-  conversational editing impossible.
+4. **Add your dates.** Put them in [the page](https://jakefyesk.github.io/annum/),
+   download the JSON, save it in the repo as `config.json`, then:
 
-`scripts/events.mjs` writes both in one step. Always edit through it, or the two
-will drift and CI will quietly render something other than what you can read.
+   ```bash
+   node scripts/events.mjs push
+   node scripts/events.mjs deploy
+   ```
 
-The base64 is not encryption and never was — it only means a stray trace prints
-a blob instead of prose. Don't rely on it.
+   The build won't publish your dates without a slug. In about five minutes
+   today's image is at
+   `https://<user>.github.io/annum/w/<slug>/<today>.png`.
 
-For label-level control, `"private": true` on a milestone keeps its marker and
-countdown but drops the words from the image; `"redactLabels": true` does that
-globally.
+5. **Set up the phone.** In Shortcuts, make an Automation for Time of Day,
+   6:00 AM, Daily, Run Immediately, with a new shortcut that has two actions:
 
-Three checks keep the config out of git history, where no slug would help:
+   - **Get Contents of URL.** Paste your wallpaper's URL, then replace the date
+     with the `Current Date` variable and set its format to `yyyy-MM-dd`.
+   - **Set Wallpaper Photo**, for the Lock Screen. Tap the arrow and turn off
+     both *Crop to Subject* and *Show Preview*, or iOS crops the image and asks
+     you to confirm it every morning.
 
-| Check | Where | Catches |
-|---|---|---|
-| `scripts/guard.mjs` | pre-commit hook | personal data staged for commit |
-| `scripts/guard.mjs` | CI, before build | the same, if the hook was bypassed |
-| `scripts/verify-dist.mjs` | CI, before deploy | anything unexpected in the payload |
+6. **Set up the Mac.** Run this from the clone, and paste the phone's URL when it
+   asks, with or without the date:
 
-Enable the hook once per clone:
+   ```bash
+   sh mac/annum.sh install
+   ```
 
-```bash
-git config core.hooksPath .githooks
-```
+   It gives an ultrawide screen its own image and every other screen the
+   MacBook's, and puts the right one back within a minute when you plug in a
+   display, deploy a change or wake the Mac after midnight. macOS shows a
+   *Background Items Added* notice and asks for no permissions. It only changes
+   the Space in front, so other Spaces catch up when you switch to them. The log
+   is `~/Library/Logs/annum.log`, and `sh mac/annum.sh uninstall` removes
+   everything.
 
-## Editing events
+## Editing dates
 
 ```bash
 node scripts/events.mjs list
-node scripts/events.mjs add 2026-11-01 "NYC Marathon" 🗽
-node scripts/events.mjs add 2026-07-04 "Something" --private
-node scripts/events.mjs rm "NYC Marathon"
-node scripts/events.mjs range 2026-12-20 2026-12-31
+node scripts/events.mjs add 2027-10-31 "Halloween" 🎃
+node scripts/events.mjs add 2027-07-04 "Something" --private
+node scripts/events.mjs rm "Halloween"
+node scripts/events.mjs range 2027-12-20 2027-12-31
 node scripts/events.mjs deploy
 ```
 
-Each command reads the current variable, edits it, writes it back, and mirrors
-the result into a gitignored local `config.json`. `pull` and `push` move between
-the two by hand. Because the variable reads back, this is all editable in
-conversation — "add the marathon on 1 November" is enough.
-
-## Setup
-
-1. **Build your config.** Open the Pages site, add milestones and ranges, and
-   watch the preview. The page is static and sends nothing anywhere.
-2. **Store it.** Save the downloaded JSON as `config.json` and run
-   `node scripts/events.mjs push`, which writes the `ANNUM_CONFIG` secret that
-   CI reads and the variable that mirrors it (see Privacy). By hand, paste the
-   base64 blob into `Settings → Secrets and variables → Actions` as both.
-   Then add `ANNUM_SLUG` as a *secret* (`openssl rand -hex 16`) to move the
-   wallpapers off a guessable URL.
-3. **Deploy.** `Settings → Pages → Source: GitHub Actions`, then run the workflow.
-4. **Automate the phone.** Shortcuts → Automation → Time of Day, 6:00 AM, Daily,
-   Run Immediately → Create New Shortcut:
-
-   - **Get Contents of URL** — paste your wallpaper URL, then insert the
-     `Current Date` variable where the date goes and set its format to
-     `yyyy-MM-dd`.
-   - **Set Wallpaper Photo** — Lock Screen. Tap the arrow and disable both
-     *Crop to Subject* and *Show Preview*, or iOS will crop the image and ask for
-     confirmation every morning.
-5. **Automate the Mac.** Download [`mac/annum.sh`](mac/annum.sh) and run
-   `sh annum.sh install`. When it asks, paste the phone's wallpaper URL — with
-   or without a date — and it finds the desktop images beside it:
-
-   ```
-   https://<user>.github.io/annum/w/<slug>
-   ```
-
-   It checks today's image exists, then installs a LaunchAgent that checks
-   every screen on login, whenever a display is plugged in or unplugged, and
-   once a minute as a backstop, and changes only the ones showing the wrong
-   picture. Each run also asks Pages whether today's image has changed since
-   the Mac downloaded it, and the answer carries no image unless it has. So a
-   config change or a new render reaches the screen about a minute after the
-   deploy goes live. A Mac asleep at midnight catches up when it
-   wakes. Each display gets the render of its shape: an ultrawide screen (wider
-   than 2.2:1, like the ASUS XG43VQ) gets the 3840×1200 one, and every other
-   screen, the MacBook's own included, gets the MacBook's. Unplugging a display
-   can hand its picture to the screen that's left; within a minute that screen
-   is back to its own. It sets the picture through NSWorkspace rather than
-   System Events, so there is no permission prompt — only the usual *Background
-   Items Added* notice. macOS only changes the Space in front of each display,
-   so other Spaces update when they come to the front. The log is
-   `~/Library/Logs/annum.log`, and `sh annum.sh uninstall` removes everything.
-   Run `install` again after updating the script to pick up changes.
+Each edit reads the config from GitHub, changes it, writes it back and leaves a
+copy in `config.json`, which git ignores. If GitHub can't be read, nothing is
+written. To change anything else, `pull`, edit `config.json`, then `push`. Push
+before you use `add` or `rm` again, since they start from what GitHub has.
 
 ## Config
 
 ```jsonc
 {
-  "years": [2026, 2027],
   "redactLabels": false,
   "quarters": true,
   "layout": { "top": 1180, "shape": "circle", "markerScale": 1.2 },
@@ -170,146 +126,116 @@ conversation — "add the marathon on 1 November" is enough.
     "footer": { "columns": 3, "safeBottom": 260 }
   },
   "milestones": [
-    { "date": "2026-11-01", "label": "Marathon", "emoji": "🏃" },
-    { "date": "2026-07-04", "private": true, "publicLabel": "Countdown" }
+    { "date": "2027-10-31", "label": "Halloween", "emoji": "🎃" },
+    { "date": "2027-07-04", "private": true, "publicLabel": "Countdown" }
   ],
   "ranges": [
-    { "start": "2026-12-20", "end": "2026-12-31", "color": "#3D7EFF" }
+    { "start": "2027-12-20", "end": "2027-12-31", "color": "#3D7EFF" }
   ]
 }
 ```
 
-`layout.top` pins the block's top edge, the month labels' caps, 58px above that
-pixel, and the grid's top row starts 22px above it. Nothing stands over the
-months, so the grid stays there whatever is drawn: the quarters hang under it
-and push the count and the list down instead (see below). The default of 1180
-clears the widget stack on an iPhone 14 Pro Max; shift it if your lock screen is
-laid out differently. `markerScale` sizes milestone markers relative to the dot
-pitch.
+| Key | What it does |
+|---|---|
+| `milestones` | Dates that get an emoji in the grid and a line in the list |
+| `ranges` | Runs of days in a colour. While one is under way it covers today's red dot too |
+| `years` | Years to render. Leave it out for this year and next, counted from the build |
+| `private`, `publicLabel` | Drops a milestone's label from the image, and draws another in its place if you give one |
+| `redactLabels` | `true` treats every milestone as private |
+| `quarters` | `false` leaves out the four bars |
+| `layout.top` | Where the block starts, in pixels. 1180 clears the clock and widgets on an iPhone 14 Pro Max, the size the phone image is drawn for |
+| `layout.shape` | `circle` or `square` dots |
+| `layout.markerScale` | Emoji size against the space between dots |
+| `footer.showYear` | `false` leaves out the days left in the year |
+| `footer.maxMilestones` | The longest the list gets. The oldest past dates go first |
+| `desktop`, `ultrawide` | `layout` and `footer` for that screen, or `false` to skip it |
 
-`desktop` and `ultrawide` take the same `layout` and `footer` keys for the Mac
-wallpapers, each in its own pixels. Only the look carries over from the top
-level — `shape`, `markerScale`, `dotRatio`, `showYear`, `maxMilestones` — because
-a phone's `top` of 1180 is most of the way down a laptop screen. The defaults put
-the grid below the menu bar, the notch and the lock screen clock, and stop the
-milestone list, split into columns, above the Dock. Set `"desktop": false` or
-`"ultrawide": false` to skip rendering one.
+[docs/layout.md](docs/layout.md) covers how it's all placed, down to why the
+MacBook's grid sits slightly above the middle.
 
-Both desktops centre themselves the way a picture framer cuts a mat. With
-`"top": "auto"`, the space below the block is `balance` (1.25) times the space
-above it, so its centre sits just above the middle, where it reads as centred
-rather than sagging. It never starts higher than `safeTop`, the lock screen
-clock's limit, and never so low that the list loses a row. A number instead pins
-the month labels' caps as it does on the phone, at the same distance scaled to
-the device's type: the grid's top row starts 19px above `top` on the MacBook and
-11px on the ultrawide, and the quarters push the count and the list down, not
-the grid. Both blocks are kept small and quiet, dots and type shrinking together
-down to the smallest type that still reads, so the negative space around them
-does the framing. The ultrawide's is sized to look like the MacBook's from where
-each is usually seen — the same visual angle, and the same share of the screen's
-height — rather than to fill as much of a screen whose sides are out in
-peripheral vision. `corners` draws faint corner marks one dot-pitch outside the
-block, that many pixels wide; `0` turns them off.
+Any of the 1,594 emoji in Fluent Emoji works. The build fetches one that isn't in
+`emoji/`, and `node scripts/add-emoji.mjs 🎸` keeps a copy so it doesn't have to.
+Committing that copy shows people one emoji from your calendar. An emoji that
+Fluent doesn't have fails the build, so a blank marker never gets published.
 
-A config made on the site or from the example before centring arrived pins
-`desktop.layout.top` to 620 (and `ultrawide.layout.top` to 333), which turns
-it off. `node scripts/events.mjs pull`, delete those keys from `config.json`,
-then `push`.
+## Privacy
 
-The quarters sit under the grid: for each, a label over a bar that runs edge to
-edge with the grid, the four bars broken where the quarters turn. A quarter
-that's over is in the dim grey of a past milestone's count, label and bar. The
-one you're in is named in bold white, and its bar is lit white to the right edge
-of today's dot, since today counts as spent, and in a future day's grey beyond;
-the quarters to come are that grey under labels in the months' grey. After the
-current quarter's name, in the months' grey so the name leads, come the days
-left in it, counted as the footer counts the year's, today not among them:
-`Q3 · 47 DAYS LEFT`, `1 DAY LEFT` on its second-to-last day and `LAST DAY` on
-its last. Through Q4 those are the year's days left, which the year count just
-under the bars gives in bigger type, so Q4 is named alone until `Q4 · LAST DAY`
-on 31 December; with `footer.showYear` off there is no year count to defer to,
-and Q4 counts like the others. Where the count would come within two characters
-of the next label, or of the bar's end, it drops the word `DAYS`
-(`Q1 · 45 LEFT`). That only happens on the phone, in Q1 of a year that starts on
-a Monday and isn't a leap year (2029, 2035), whose Q1 is twelve columns wide.
+Your wallpaper is a public file. Pages serves it to anyone who has the address,
+and it shows your dates, your labels and which weeks you're away. The slug is
+what keeps it yours. Nothing links to it, and 32 random characters can't be
+guessed. If it gets out, set a new `ANNUM_SLUG`, deploy, and change the address
+on your phone and Mac.
 
-The month labels need no ticks: each is centred on the column its month starts
-in, and each quarter's label stands nearer its own bar than the grid, so every
-label reads as the grid's or its own bar's without a tick to say which. On the
-phone the months' baseline is 24px over the grid and the quarters' caps 24px
-under it, so the grid sits between its labels like a picture in a mat. Each
-quarter's bar is 12px under its label's baseline, and the year count's caps 56px
-under the bars, or 24px under the grid without them; the desktops scale them
-with their type. The bars break under APR, JUL and OCT, across the grid from
-them, in the columns they head.
+For a date you'd rather not spell out, `"private": true` keeps the emoji and the
+countdown and drops the words from the image.
 
-The bars break in the week column a quarter starts in, centred on it like the
-month labels. The days run down a column, not across it, so a break can be up to
-half a column from the exact day: a quarter that turns mid-week breaks in that
-week, one that starts on a Monday half a column late, one that starts on a
-Sunday over a third of a column early. A bar is lit as far as today's dot, so
-one whose last days share the next quarter's column is full from the first of
-them, and one that ends on a Sunday is still half a column short on its last
-day.
+The config goes in two places:
 
-With a numeric `top` the quarters push the count and the list down, not the
-grid, so the list has less room above `safeBottom`: on the phone it holds 19
-rows rather than 20 at the default `top`, in a 53-week year like 2026 and a
-54-week one like 2040 alike. That only matters with `maxMilestones` raised past
-19. With `"top": "auto"` they're part of the block that gets centred, inside the
-corner marks. `"quarters": false` leaves them off every screen, and in a
-device's `layout` leaves them off that one; like `top`, it isn't shared, so the
-top-level `layout` turns them off only on the phone.
+| | Store | Why |
+|---|---|---|
+| `ANNUM_SLUG` | secret | Keeps the wallpapers off a guessable URL |
+| `ANNUM_CONFIG` | secret and variable | The build reads the secret. The variable is a copy you can read back |
 
-Below the grid and its quarters the year countdown comes first and carries the
-most weight, so a milestone number can never be misread as days left in the
-year: `89 DAYS LEFT`, `1 DAY LEFT` on 30 December and `0 DAYS LEFT` on the 31st.
-Today's date stands over `DAYS LEFT` in the months' grey, its caps level with
-the number's, so the two small lines are as tall as the big one and the date
-takes no line of its own. Nothing stands at the line's far end: the grid already
-shows how much of the year is gone. Beneath the count every milestone is listed
-in calendar order — not by proximity — with past dates counting backwards
-(`-93`). The list trims itself to `footer.maxMilestones` and to whatever fits
-above `footer.safeBottom`, which keeps it clear of the lock screen controls.
-When it trims, the oldest past dates go first, so every upcoming milestone stays
-listed as long as there's room.
+Only people with access to the repo can read the variable. Still, neither store is
+enough alone. Actions prints each step's variables into a log that anyone can
+read, and masks only secrets. That put a calendar in a public log
+here once, and the run had to be deleted. But a secret can't be read back, so
+without the variable `list` would have nothing to show. `scripts/events.mjs`
+writes both together, so edit through it. The base64 is only packaging. It isn't
+encryption.
 
-Emoji are Fluent Emoji 3D PNGs, because CI has no colour emoji font. Any of the
-~1,600 emoji in `emoji/fluent-index.json` just works: if your config references
-one that isn't vendored in `emoji/`, the build fetches it. An emoji that isn't in
-Fluent at all fails the build rather than quietly publishing a blank marker.
+A finished build is also a file on GitHub until Pages has taken its copy, and
+anyone signed in can download it from a public repo, slug and all. The workflow
+deletes it as soon as the deploy ends, which leaves it up for about a minute
+instead of a day.
 
-Vendoring is only an optimisation — `node scripts/add-emoji.mjs 🗽` commits a
-sprite so the build doesn't fetch it each time. Re-run `build-emoji-index.mjs`
-if Fluent adds emoji newer than the committed index.
+These checks look for a calendar where it shouldn't be:
+
+| Check | Runs | Catches |
+|---|---|---|
+| `scripts/guard.mjs` | before each commit, once you turn on the hook | a config, a key, an email address or a wallpaper's address |
+| `scripts/guard.mjs` | in Actions, before the build | the same, if you skipped the hook. The commit is public by then, so it holds back the site and you have to clean up |
+| `scripts/verify-dist.mjs` | in Actions, before the deploy | anything in the site that shouldn't be |
+
+The page where you try it out keeps your dates in the browser. It asks jsDelivr
+for the picture of any emoji that isn't in `emoji/`.
+
+Found a leak? [SECURITY.md](SECURITY.md) says how to report it.
 
 ## Development
 
 ```bash
-npm install
-npm run build     # renders into dist/ using config.json, or the example
-npm run guard     # the pre-commit check, run by hand
+npm ci
+npm run build     # renders into dist/ from config.json, or the example
+npm run guard     # the pre-commit check, by hand
+npm test
 ```
 
-`src/calendar.mjs` emits an SVG string and touches nothing else — no filesystem,
-no network. The browser preview and the CI renderer import the same module, so
-what you see while configuring is what lands on your screens. Each device is an
-entry in its `DEVICES` table: a canvas size, safe areas, and a `scale` for type
-that was drawn for the phone.
+`src/calendar.mjs` turns a date and a config into an SVG string and touches
+nothing else, no files and no network. The page and the build import the same
+module, so the preview is what lands on your screens. Each screen is an entry in
+its `DEVICES` table, with a canvas size, safe areas and a `scale` for type that
+was drawn for the phone.
 
-Two performance notes worth keeping:
+A pull request runs the guard, the tests and a full build of the example.
 
-- The renderer is constructed per image, and passing fonts as `fontBuffers`
-  re-parses them every time — 355 ms per render versus 50 ms with `fontDirs`. Use
-  `fontDirs` anywhere there's a filesystem.
-- Use `renderAsync`, not `new Resvg(svg).render()`. The synchronous render never
-  frees its pixmap: two years of phone wallpapers alone peaked at 10.7 GB. Adding the
-  desktop would have exhausted a runner. The async path peaks near 1.2 GB for
-  both devices.
+Two things worth knowing before you touch the renderer:
+
+- Use `fontDirs`, not `fontBuffers`. The renderer is built once per image, and
+  `fontBuffers` parses the fonts again each time, which takes 355 ms an image
+  against 50.
+- Use `renderAsync`, not `new Resvg(svg).render()`. The synchronous one never
+  frees its pixels, and two years of phone wallpapers alone reached 10.7 GB. The
+  async one peaks near 1.2 GB.
 
 ## Credits
 
-Inspired by [thelifecalendar.com](https://thelifecalendar.com) by
-[@luismbat](https://x.com/luismbat) and [@joao_batalha](https://x.com/joao_batalha),
-rebuilt from scratch with a different layout and feature set. Emoji artwork from
-[Fluent Emoji](https://github.com/microsoft/fluentui-emoji) by Microsoft, MIT licensed.
+The idea comes from [thelifecalendar.com](https://thelifecalendar.com) by
+[@luismbat](https://x.com/luismbat) and
+[@joao_batalha](https://x.com/joao_batalha). annum is built from scratch, with
+its own layout and features.
+
+Emoji are from [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) by
+Microsoft, under the [MIT licence](emoji/LICENSE). Type is
+[JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), under the
+[SIL Open Font License](fonts/OFL.txt).
