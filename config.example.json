@@ -1,10 +1,6 @@
 {
   "_example": true,
-  "_readme": "Copy this shape into the ANNUM_CONFIG secret (base64). Never commit a filled-in version.",
-  "years": [
-    2026,
-    2027
-  ],
+  "_readme": "Made-up dates. Save a copy as config.json, fill in your own, then run: node scripts/events.mjs push. Never commit a filled-in version.",
   "slug": "",
   "redactLabels": false,
   "layout": {
@@ -14,31 +10,46 @@
   },
   "milestones": [
     {
-      "date": "2026-12-25",
-      "label": "Christmas",
-      "emoji": "🎄"
+      "date": "2027-04-10",
+      "label": "Cup final",
+      "emoji": "⚽"
     },
     {
-      "date": "2026-10-31",
+      "date": "2027-05-22",
+      "label": "Graduation",
+      "emoji": "🎓"
+    },
+    {
+      "date": "2027-07-04",
+      "private": true,
+      "publicLabel": "Countdown",
+      "emoji": "🎉"
+    },
+    {
+      "date": "2027-08-14",
+      "label": "Beach",
+      "emoji": "🏖️"
+    },
+    {
+      "date": "2027-10-31",
       "label": "Halloween",
       "emoji": "🎃"
     },
     {
-      "date": "2026-11-01",
-      "label": "Marathon",
-      "emoji": "🏃"
-    },
-    {
-      "date": "2026-07-04",
-      "private": true,
-      "publicLabel": "Countdown",
-      "emoji": "🎃"
+      "date": "2027-12-25",
+      "label": "Christmas",
+      "emoji": "🎄"
     }
   ],
   "ranges": [
     {
-      "start": "2026-12-20",
-      "end": "2026-12-31",
+      "start": "2027-08-14",
+      "end": "2027-08-27",
+      "color": "#3D7EFF"
+    },
+    {
+      "start": "2027-12-20",
+      "end": "2027-12-31",
       "color": "#3D7EFF"
     }
   ],
