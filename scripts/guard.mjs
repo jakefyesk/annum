@@ -1,7 +1,6 @@
 // Refuses to let personal data reach a public repo. Runs as a pre-commit hook
 // and again in CI, so "be careful" is enforced rather than remembered.
-import { execSync } from 'node:child_process'
-import { readFileSync, existsSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 
 const DENY_PATHS = [
   /^config\.json$/,
@@ -20,24 +19,25 @@ const SECRET_PATTERNS = [
 
 const TEXT = /\.(mjs|js|ts|json|md|html|css|ya?ml|txt|sh)$/
 
-const tracked = () => {
-  const staged = execSync('git diff --cached --name-only --diff-filter=ACM', { encoding: 'utf8' })
-    .split('\n')
-    .filter(Boolean)
-  if (staged.length) return staged
-  // No staged changes (CI): check everything git knows about.
-  return execSync('git ls-files', { encoding: 'utf8' }).split('\n').filter(Boolean)
-}
+// -z, or git quotes a name with an accent or an emoji in it and nothing matches.
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 26 })
+const names = (...args) => git(...args, '-z').split('\0').filter(Boolean)
+
+// Renames count: `git mv notes.json config.json` is how one could slip past.
+const staged = names('diff', '--cached', '--name-only', '--diff-filter=ACMR')
+// No staged changes (CI): check everything git knows about.
+const files = staged.length ? staged : names('ls-files')
 
 const problems = []
 
-for (const file of tracked()) {
+for (const file of files) {
   for (const rx of DENY_PATHS) {
     if (rx.test(file)) problems.push(`${file}: must never be committed (matches ${rx})`)
   }
 
-  if (!TEXT.test(file) || !existsSync(file) || statSync(file).size > 512_000) continue
-  const body = readFileSync(file, 'utf8')
+  if (!TEXT.test(file)) continue
+  // What's in the index is what gets committed, whatever the working copy says.
+  const body = git('show', `:${file}`)
 
   for (const [rx, what] of SECRET_PATTERNS) {
     const hit = rx.exec(body)
